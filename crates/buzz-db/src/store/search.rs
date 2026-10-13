@@ -555,6 +555,12 @@ pub(crate) async fn search(pool: &PgPool, query: &SearchQuery) -> Result<SearchR
         " AND events.kind NOT IN ({KIND_SCHEDULE_INSTRUCTION}, {KIND_SCHEDULE_STATUS})"
     ));
 
+    // Archived identities (NIP-IA) are retired: their profiles must not match
+    // name lookups, or agents resolving `@name` can pick an archived key that
+    // shares a display name with its live replacement. Only kind:0 is fenced —
+    // messages an archived identity authored stay searchable as history.
+    qb.push(" AND (events.kind <> 0 OR NOT EXISTS (SELECT 1 FROM archived_identities ai WHERE ai.community_id=events.community_id AND ai.pubkey=encode(events.pubkey, 'hex')))");
+
     // Channel scope — see `ChannelScope` doc for the four-case mapping. The
     // emitted SQL fragments are identical to the legacy 2x2 tuple for the
     // three carry-over cases; `ChannelLessOnly` is the new fence that the
