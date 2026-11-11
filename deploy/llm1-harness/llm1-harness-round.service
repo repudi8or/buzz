@@ -1,0 +1,13 @@
+[Unit]
+Description=llm1 harness self-improvement round (one role per night)
+Documentation=file:///opt/llm1-harness/llm1_harness.py
+After=network-online.target llama-server.service buzz-relay.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/llm1-harness round
+# Never run past ~06:00 when started at 01:00; a cut-off round proposes nothing.
+TimeoutStartSec=5h
+Nice=10
+IOSchedulingClass=idle
