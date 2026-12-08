@@ -87,10 +87,8 @@ pub async fn handle_report_event(
                 .await
                 .map_err(|_| "invalid: report target blob not found".to_string())?;
             if state.config.media_read_mode == crate::api::media_access::MediaReadMode::Enforce {
-                let base = crate::api::media::media_base_url_for_tenant(
-                    &state.config.relay_url,
-                    tenant.host(),
-                );
+                let base =
+                    crate::api::media::media_base_url_for_tenant(&state.config, tenant.host());
                 let access = state
                     .db
                     .media_access(

@@ -15,7 +15,7 @@ pub(crate) fn publication_hashes_for_release(
     if state.config.media_read_mode == MediaReadMode::Off {
         return Vec::new();
     }
-    let base = crate::api::media::media_base_url_for_tenant(&state.config.relay_url, tenant.host());
+    let base = crate::api::media::media_base_url_for_tenant(&state.config, tenant.host());
     buzz_core::media::publication_hashes(event, &base)
         .into_iter()
         .collect()
@@ -51,7 +51,7 @@ async fn validate_media_references_inner(
     if mode == MediaReadMode::Off {
         return Ok(());
     }
-    let base = crate::api::media::media_base_url_for_tenant(&state.config.relay_url, tenant.host());
+    let base = crate::api::media::media_base_url_for_tenant(&state.config, tenant.host());
     let hashes = buzz_core::media::publication_hashes(event, &base);
     // The bounded profile read probe searches the original signed JSON for the
     // literal hash. Do not accept an encoded-only reference that probe cannot find.

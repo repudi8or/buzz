@@ -3504,8 +3504,7 @@ async fn ingest_event_in_mode(
     // Artifact revisions passed the same home-channel write gates as kind 9
     // above; they are stored and published without conversation side effects.
     if kind_u32 == buzz_core::kind::KIND_ARTIFACT {
-        let base =
-            crate::api::media::media_base_url_for_tenant(&state.config.relay_url, tenant.host());
+        let base = crate::api::media::media_base_url_for_tenant(&state.config, tenant.host());
         validate_event_imeta(tenant, state, &event, &base).await?;
         let result = super::artifact::accept(state, tenant, &event, &auth).await?;
         if let Some(ch_id) = channel_id {
@@ -3804,7 +3803,7 @@ async fn ingest_event_in_mode(
     }
 
     let tenant_media_base =
-        crate::api::media::media_base_url_for_tenant(&state.config.relay_url, tenant.host());
+        crate::api::media::media_base_url_for_tenant(&state.config, tenant.host());
     if kind_u32 == KIND_STREAM_MESSAGE {
         validate_link_preview_tags(&event, &tenant_media_base)
             .map_err(|e| IngestError::Rejected(format!("invalid: {e}")))?;

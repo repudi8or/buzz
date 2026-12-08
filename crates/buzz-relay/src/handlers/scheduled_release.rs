@@ -1679,8 +1679,7 @@ async fn refusal(
         Err(IngestError::Internal(reason)) => return Err(reason),
         Err(_) => return Ok(Refusal::Failed("not_permitted")),
     }
-    let media_base =
-        crate::api::media::media_base_url_for_tenant(&state.config.relay_url, tenant.host());
+    let media_base = crate::api::media::media_base_url_for_tenant(&state.config, tenant.host());
     let references =
         super::media_access::check_media_references_readonly(tenant, state, message).await;
     let imeta = super::ingest::validate_event_imeta(tenant, state, message, &media_base).await;

@@ -72,7 +72,7 @@ pub(super) async fn enforce_read(
             ));
         }
     };
-    let base = super::media::media_base_url_for_tenant(&state.config.relay_url, tenant.host());
+    let base = super::media::media_base_url_for_tenant(&state.config, tenant.host());
     let result = state
         .db
         .media_access(

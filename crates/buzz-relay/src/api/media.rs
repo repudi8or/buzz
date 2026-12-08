@@ -628,7 +628,7 @@ async fn upload_blob_result(
             // A reupload of a legacy attachment must remember that it has been
             // published before recording new preview authority. Otherwise purging
             // the legacy source later could resurrect uploader preview access.
-            let base = media_base_url_for_tenant(&state.config.relay_url, auth.tenant.host());
+            let base = media_base_url_for_tenant(&state.config, auth.tenant.host());
             let ext = descriptor
                 .url
                 .rsplit('.')
@@ -685,11 +685,7 @@ async fn upload_blob_result(
         }
     }
 
-    rewrite_descriptor_urls_for_tenant(
-        &mut descriptor,
-        &state.config.relay_url,
-        auth.tenant.host(),
-    );
+    rewrite_descriptor_urls_for_tenant(&mut descriptor, &state.config, auth.tenant.host());
 
     // Normalize MIME to a known set to bound label cardinality.
     let mime_label = match descriptor.mime_type.as_str() {
@@ -731,7 +727,33 @@ async fn upload_blob_result(
     Ok(Json(descriptor))
 }
 
-pub(crate) fn media_base_url_for_tenant(config_relay_url: &str, tenant_host: &str) -> String {
+/// The media base URL for `tenant_host`, always on the community's canonical
+/// host.
+///
+/// A request arriving on a `BUZZ_HOST_ALIASES` alias binds to its canonical
+/// community but keeps the arrival host for NIP-98/NIP-42 checks. Media URLs
+/// are different: they are baked into signed events and read by every member,
+/// who may not be able to reach the alias (e.g. a tailnet name). So an alias
+/// arrival host is mapped to its canonical host here, and upload descriptors,
+/// imeta validation and media-access checks all agree on that one origin.
+/// Blobs stay readable on the alias host too; only the published URL changes.
+///
+/// Assumes no alias key is also a real `communities.host`. Such a host binds
+/// its own community (the DB wins, see [`crate::tenant::resolve_with_aliases`]),
+/// so its alias entry is dead config, and this mapping would point its media
+/// at the canonical host instead. That is an operator misconfiguration.
+pub(crate) fn media_base_url_for_tenant(
+    config: &crate::config::Config,
+    tenant_host: &str,
+) -> String {
+    let host = config
+        .host_aliases
+        .get(tenant_host)
+        .map_or(tenant_host, String::as_str);
+    media_base_url(&config.relay_url, host)
+}
+
+fn media_base_url(config_relay_url: &str, tenant_host: &str) -> String {
     let scheme = if config_relay_url.trim_start().starts_with("wss://")
         || config_relay_url.trim_start().starts_with("https://")
     {
@@ -744,10 +766,10 @@ pub(crate) fn media_base_url_for_tenant(config_relay_url: &str, tenant_host: &st
 
 fn rewrite_descriptor_urls_for_tenant(
     descriptor: &mut BlobDescriptor,
-    config_relay_url: &str,
+    config: &crate::config::Config,
     tenant_host: &str,
 ) {
-    let base = media_base_url_for_tenant(config_relay_url, tenant_host);
+    let base = media_base_url_for_tenant(config, tenant_host);
     let ext = descriptor
         .url
         .rsplit_once('.')
@@ -2042,15 +2064,50 @@ mod tests {
         assert!(validate_media_path(&format!("{VALID_HASH}.png.metadata")).is_err());
     }
 
+    fn media_config(relay_url: &str, aliases: &[(&str, &str)]) -> crate::config::Config {
+        let mut config = crate::config::Config::for_test();
+        config.relay_url = relay_url.to_string();
+        config.host_aliases = aliases
+            .iter()
+            .map(|(alias, canonical)| ((*alias).to_string(), (*canonical).to_string()))
+            .collect();
+        config
+    }
+
     #[test]
     fn media_base_url_for_tenant_uses_tenant_host_and_http_scheme() {
         assert_eq!(
-            media_base_url_for_tenant("wss://config.example", "tenant-b.example"),
+            media_base_url_for_tenant(
+                &media_config("wss://config.example", &[]),
+                "tenant-b.example"
+            ),
             "https://tenant-b.example/media"
         );
         assert_eq!(
-            media_base_url_for_tenant("ws://config.example", "localhost:3100"),
+            media_base_url_for_tenant(&media_config("ws://config.example", &[]), "localhost:3100"),
             "http://localhost:3100/media"
+        );
+    }
+
+    #[test]
+    fn media_base_url_for_tenant_maps_alias_arrival_host_to_canonical() {
+        let config = media_config(
+            "wss://chat.example.com",
+            &[("internal.tailnet.example", "chat.example.com")],
+        );
+        // Members who cannot reach the alias must still load the media URL.
+        assert_eq!(
+            media_base_url_for_tenant(&config, "internal.tailnet.example"),
+            "https://chat.example.com/media"
+        );
+        assert_eq!(
+            media_base_url_for_tenant(&config, "chat.example.com"),
+            "https://chat.example.com/media"
+        );
+        assert_eq!(
+            media_base_url_for_tenant(&config, "other.example"),
+            "https://other.example/media",
+            "hosts that are not alias keys keep their own origin"
         );
     }
 
@@ -2071,7 +2128,7 @@ mod tests {
 
         rewrite_descriptor_urls_for_tenant(
             &mut descriptor,
-            "wss://primary.example",
+            &media_config("wss://primary.example", &[]),
             "tenant-b.example",
         );
 
